@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Konkan Odyssey — Immersive Itinerary</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS --><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    /* ------------------------------------------------------------------- */
+    /* NEW COLORS & THEME (WOW FACTOR) */
+    /* ------------------------------------------------------------------- */
+    :root{
+      --bg:#04091a; /* Very deep space blue */
+      --card:#0a1322; /* Darkened card background */
+      --muted:#b8c3cc; /* Slightly brighter muted text */
+      --accent:#18ffff; /* Neon cyan/aqua for primary accents */
+      --warm:#ffcf40; /* Golden yellow for warm accents */
+      --shadow-dark: rgba(0,0,0,0.8);
+    }
+    html,body{height:100%;}
+    body{font-family:'Inter',sans-serif;background:linear-gradient(180deg,var(--bg) 0%, #060b14 100%);color:#f0f9ff;margin:0}
+
+    /* Layout */
+    .container{max-width:1200px;margin:0 auto;padding:24px}
+    header{backdrop-filter:blur(10px);background:linear-gradient(90deg,#093a55b3,#11586388);border-radius:12px;padding:32px; box-shadow: 0 4px 20px var(--shadow-dark);}
+
+    /* Map / content split */
+    .layout{display:grid;grid-template-columns:1fr;gap:20px;margin-top:20px; order: 2;}
+    /* Desktop layout: Timeline on the left, sticky map on the right */
+    @media(min-width:1000px){
+      .layout{
+        grid-template-columns:480px 1fr;
+        align-items:start;
+        order: initial;
+      }
+      .content-main { order: 1; }
+      #map-panel { order: 2; }
+    }
+    /* Mobile Layout Order */
+    @media(max-width: 999px) {
+      .content-main { order: 2; } 
+      #map-panel { order: 1; } 
+    }
+
+
+    /* Sticky map */
+    #map-panel{
+      position: relative; 
+      top: 0;
+      border-radius:12px;
+      overflow:hidden;
+      background:linear-gradient(180deg,#0a1322, #101c30);
+      box-shadow:0 15px 40px var(--shadow-dark);
+      border: 1px solid rgba(24, 255, 255, 0.1); /* Subtle neon border */
+    }
+    /* Sticky behavior for desktop */
+    @media(min-width:1000px){
+      #map-panel{
+        position:sticky;
+        top:24px;
+      }
+    }
+
+    /* Map height */
+    #leaflet-map{
+      height: 50vh; 
+      min-height:300px;
+      width:100%;
+    }
+    @media(min-width:1000px){
+      #leaflet-map{
+        height: 72vh;
+        min-height:420px;
+      }
+    }
+
+    /* Trip cards */
+    .card{background:linear-gradient(180deg,#0a1322, #0e1a2d);border-radius:12px;padding:20px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 6px 15px rgba(3,7,18,0.5)}
+    .phase-header{display:flex;align-items:center;gap:12px}
+    .phase-pill{padding:6px 12px;border-radius:999px;font-weight:800; text-shadow: 0 0 5px rgba(255, 255, 255, 0.2);}
+
+    /* Timeline */
+    .timeline{position:relative;padding-left:30px}
+    .timeline:before{content:'';position:absolute;left:10px;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--accent),var(--warm));border-radius:8px;opacity:0.25}
+    .day-item{position:relative;margin:20px 0;padding:16px 20px;border-radius:12px;transition:all .45s cubic-bezier(.2,.9,.3,1);cursor:pointer; border:1px solid transparent;}
+    .day-item:hover{
+      background:#111b2d;
+      border-color: rgba(24, 255, 255, 0.2);
+      transform: translateY(-2px);
+    }
+    .day-item .dot{
+      position:absolute;left:-26px;top:18px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:4px solid var(--bg);z-index:10;
+      box-shadow: 0 0 10px rgba(0,0,0,0.5);
+    }
+
+    /* Colors per phase */
+    .phase-1{border-left:5px solid #ffb86b}
+    .phase-1 .dot{background:#ffb86b; color: #000;}
+    .phase-2{border-left:5px solid #6ad1a9}
+    .phase-2 .dot{background:#6ad1a9; color: #000;}
+    
+    /* Animations when scrolled into view */
+    .day-item.in-view{transform:translateX(0) scale(1);opacity:1}
+    .day-item{transform:translateX(-18px) scale(.995);opacity:0.2}
+
+    /* Buttons */
+    .btn{
+      display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border-radius:10px;
+      background:linear-gradient(90deg,var(--accent),#2ed6c7);color:#002; font-weight:700; 
+      transition:all 0.3s ease;
+      box-shadow: 0 0 8px rgba(24, 255, 255, 0.4); /* Neon initial glow */
+      text-shadow: 0 0 4px #fff;
+    }
+    .btn:hover{
+      box-shadow: 0 0 15px var(--accent); /* Stronger glow on hover */
+      transform: scale(1.03);
+    }
+
+    /* Custom marker flash animation */
+    @keyframes flash {
+        0% { transform: scale(1); background: var(--warm); box-shadow: 0 0 15px var(--warm); }
+        50% { transform: scale(1.5); background: var(--accent); box-shadow: 0 0 20px var(--accent); }
+        100% { transform: scale(1); background: var(--warm); box-shadow: 0 0 15px var(--warm); }
+    }
+    .flashing-marker div {
+        animation: flash 1s ease-in-out 2; 
+    }
+
+    /* Small helpers */
+    .muted{color:var(--muted)}
+    .meta{font-size:13px;color:#a9f0f7; font-weight: 500;}
+
+    /* Responsive text */
+    h1{font-size:clamp(24px,4vw,38px); font-weight: 900; text-shadow: 0 0 10px rgba(24, 255, 255, 0.4);}
+    h2{font-weight: 800;}
+    
+    @media(max-width: 600px) {
+      h1 { font-size: 28px; }
+      header { padding: 16px; }
+      .container { padding: 12px; }
+    }
+
+    /* Popup image style for leaflet */\    
+    .popup-image{width:220px;height:120px;object-fit:cover;border-radius:8px;margin-bottom:8px}
+
+    /* Floating day selector - Now contained within the map panel for better layout */
+    .days-nav{
+      position: absolute; 
+      right: 18px; 
+      top: 110px; 
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      z-index:999;
+    }
+    .day-btn{
+      background:rgba(255,255,255,0.06);padding:12px;border-radius:50%;
+      border:1px solid rgba(255,255,255,0.08);min-width:50px;
+      transition:all 0.2s;
+      box-shadow: 0 0 10px rgba(3, 7, 18, 0.7);
+      font-size: 1.1rem;
+    }
+    .day-btn:hover{
+      background:rgba(24, 255, 255, 0.1);
+      box-shadow: 0 0 15px var(--accent);
+      transform: scale(1.05);
+    }
+    .day-btn.bg-teal-700 { /* Highlighted state */
+      background: var(--accent);
+      box-shadow: 0 0 15px var(--accent);
+      transform: scale(1.1);
+      border-color: var(--accent);
+    }
+
+    /* Accessibility focus */
+    :focus{outline:3px solid rgba(0,234,255,0.18);outline-offset:3px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-extrabold">Konkan Odyssey — Immersive Road Trip</h1>
+        <p class="muted mt-2">Dec 24 – Jan 1 · Mumbai - Konkan - Mumbai</p>
+      </div>
+      <div class="text-right">
+        <div class="meta">Start: <strong>Tue, Dec 24 · 9:00 AM</strong></div>
+      </div>
+    </header>
+
+    <div class="layout mt-6">
+      <!-- Right: Map (sticky on wide screens) --><aside id="map-panel" class="card">
+        <div class="px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="text-sm muted">Interactive Route Map</div>
+            <div class="text-lg font-bold" id="map-status">Full Route View</div>
+          </div>
+          <!-- New Driving Stats -->
+          <div class="text-right">
+            <div class="text-xs muted">Total Distance</div>
+            <div class="text-lg font-extrabold text-white" id="total-distance">N/A</div>
+          </div>
+        </div>
+        <div id="leaflet-map"></div>
+        <div class="p-4 flex items-center gap-3">
+          <button class="btn" id="fitBtn">Fit Full Route</button>
+          <button class="btn" id="toggleRouteBtn">Hide Route Line</button>
+        </div>
+        
+        <!-- Floating quick day nav - MOVED INSIDE #map-panel -->
+        <div class="days-nav" id="daysNav" aria-hidden="false"></div>
+
+      </aside>
+
+      <!-- Left: Content --><main class="content-main">
+        
+        <!-- HEADER CARD FOR CURRENT DAY - INJECTED BY JS -->
+        <section class="card mb-4" id="current-day-header">
+           <div class="flex items-center gap-4">
+              <div class="text-4xl p-3 rounded-full" style="background:rgba(24, 255, 255, 0.1);">
+                <span id="current-day-icon">🏠</span> 
+              </div>
+              <div>
+                <div class="text-xs font-semibold" style="color: var(--warm);" id="current-day-phase">PHASE 1 (NORTH KONKAN)</div>
+                <h2 class="text-2xl font-bold" id="current-day-title">Mumbai → Harihareshwar</h2>
+              </div>
+           </div>
+        </section>
+
+
+        <!-- Timeline --><section class="card">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold">Itinerary Timeline</h3>
+            <div class="muted">Click day items to focus on map</div>
+          </div>
+
+          <div class="timeline" id="timeline">
+            <!-- Day items injected by JS --></div>
+        </section>
+
+        <!-- Key Information --><section class="card mt-4">
+          <h4 class="font-bold">Key Information for Safe Travel</h4>
+          <ul class="muted mt-2 list-disc pl-6 space-y-2">
+            <li><strong style="color:#ffb86b">Ferry Crossings:</strong> Two crucial car ferries (Dighi-Agardanda and Dabhol-Dhopave) are required on Day 1 & Day 2. **Confirm operational hours and rates before arrival.**</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <footer class="mt-6 muted text-center">©Vivek Viswanathan</footer>
+  </div>
+
+  <!-- Scripts: Leaflet + logic --><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Data model for stops & days
+    // Coordinates updated to reflect the new Dec 24 - Jan 1 itinerary and include waypoints for coastal road accuracy.
+    const itinerary = [
+      // PHASE 1: NORTH KONKAN COAST
+      { id:1, day:'Day 1 · Tue, Dec 24', phase:1, phaseTitle:'NORTH KONKAN COAST', distance:230, title:'Mumbai → Harihareshwar', hours:7, icon:'🏠', coords:[
+          [19.083,72.914], // Ghatkopar Start
+          [18.23,72.94],  // Diveagar Coastal Approach
+          [17.98,73.04]   // Harihareshwar (End of Day 1)
+      ], notes:'Start 9:00 AM. **Dighi-Agardanda Ferry** crossing is crucial for coastal route.', photo:'https://placehold.co/800x400/003366/FFFFFF?text=Dighi+Ferry+Crossing' },
+      
+      { id:2, day:'Day 2 · Wed, Dec 25', phase:1, phaseTitle:'NORTH KONKAN COAST', distance:135, title:'Harihareshwar → Ganapatipule', hours:6, icon:'🚗', coords:[
+          [17.98, 73.04], // Harihareshwar Start
+          [17.75, 73.15], // Guhagar Approach Coastal Stop
+          [17.58, 73.18], // Velneshwar Coastal Road
+          [17.14, 73.27]  // Ganapatipule (End of Day 2)
+      ], notes:'Scenic coastal road. **Dabhol-Dhopave ferry crossing (essential).** Guhagar Beach stop.', photo:'https://placehold.co/800x400/004080/FFFFFF?text=Ganapatipule+Beach' },
+      
+      { id:3, day:'Day 3 · Thu, Dec 26', phase:1, phaseTitle:'NORTH KONKAN COAST', distance:20, title:'Ganapatipule — Local', hours:0, icon:'🏖️', coords:[17.14,73.27], notes:'Mandir visit, scenic Aare–Ware Twin Beaches drive, Prachin Konkan Museum.', photo:'https://placehold.co/800x400/0059b3/FFFFFF?text=Aare+Ware+Viewpoint' },
+      
+      // PHASE 2: SOUTH KONKAN & RETURN INLAND
+      { id:4, day:'Day 4 · Fri, Dec 27', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:165, title:'Ganapatipule → Tarkarli', hours:5, icon:'👀', coords:[
+          [17.14, 73.27], // Ganapatipule Start
+          [16.85, 73.30], // Ratnagiri Bypass/Pawas area
+          [16.35, 73.38], // Coastal Road near Devgad
+          [16.03, 73.47]  // Tarkarli (End of Day 4)
+      ], notes:'Coastal drive south toward Malvan. Focus on finding Tarkarli accommodation.', photo:'https://placehold.co/800x400/0066cc/FFFFFF?text=Tarkarli+Village' },
+      
+      { id:5, day:'Day 5 · Sat, Dec 28', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:10, title:'Tarkarli — Local Exploration', hours:0, icon:'🤿', coords:[16.03,73.47], notes:'Sindhudurg Fort ferry, Scuba Diving/Snorkeling (pre-booked). Devbag Sangam boat ride.', photo:'https://placehold.co/800x400/0073e6/FFFFFF?text=Sindhudurg+Fort' },
+      
+      { id:6, day:'Day 6 · Sun, Dec 29', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:200, title:'Tarkarli → Chiplun', hours:6, icon:'⚓', coords:[
+          [16.03, 73.47], // Tarkarli Start
+          [16.50, 73.55], // Coastal highway junction
+          [17.30, 73.45]  // Chiplun (End of Day 6)
+      ], notes:'Start journey back north and inland. Intermediate stop to break up the long return drive. Parashuram Temple.', photo:'https://placehold.co/800x400/0080ff/FFFFFF?text=Chiplun+Parashuram+Temple' },
+      
+      { id:7, day:'Day 7 · Mon, Dec 30', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:230, title:'Chiplun → Pune Area', hours:7, icon:'🏔️', coords:[18.52,73.85], notes:'**Longest drive (6–7hrs).** Leave Chiplun by 1:00 PM for arrival by 7:00–8:00 PM in Pune area.', photo:'https://placehold.co/800x400/3399ff/FFFFFF?text=Pune+Area+Approach' },
+      
+      { id:8, day:'Day 8 · Tue, Dec 31', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:15, title:'Pune Area — NYE Celebration', hours:0, icon:'🥂', coords:[18.60,73.80], notes:'Full day relaxation at resort. Enjoy New Year\'s Eve events in Koregaon Park or Viman Nagar.', photo:'https://placehold.co/800x400/66b2ff/FFFFFF?text=NYE+Celebration+Resort' },
+      
+      { id:9, day:'Day 9 · Wed, Jan 1', phase:2, phaseTitle:'SOUTH KONKAN & RETURN', distance:150, title:'Pune → Mumbai (Return)', hours:4, icon:'🏁', coords:[19.083,72.914], notes:'Return via Expressway. Start 2:00 PM to reach Ghatkopar, Mumbai by 6:00 PM.', photo:'https://placehold.co/800x400/99ccff/FFFFFF?text=Mumbai+Homebound' }
+    ];
+
+    let map, routeLayer, markers = new Map(); // Store markers by id for easy access
+    let currentMarker;
+    
+    // Calculate total distance for the map panel display
+    const totalDistance = itinerary.reduce((sum, item) => sum + item.distance, 0);
+
+    // --- Core Map Functionality ---
+    function initMap(){
+      if(typeof L === 'undefined') return;
+      
+      // Initialize map with minimal controls
+      map = L.map('leaflet-map',{zoomControl:false}).setView([17.5,73.5],8);
+      
+      // Update Total Distance in the UI
+      document.getElementById('total-distance').textContent = `${totalDistance} KM`;
+
+      // --- BASE LAYER DEFINITIONS ---
+      const streetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 18 });
+      const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri, Maxar', maxZoom: 18 });
+      const trafficLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/traffic_hot/{z}/{x}/{y}.png', { attribution: 'Traffic Data &copy; OSM', maxZoom: 18, opacity: 0.7 });
+
+      // Set the default layer to Street Map
+      streetLayer.addTo(map);
+
+      // Add Layer Control to switch between base layers and overlays
+      const baseLayers = { "Street Map": streetLayer, "Satellite View": satelliteLayer };
+      const overlayLayers = { "Traffic View": trafficLayer };
+      L.control.layers(baseLayers, overlayLayers).addTo(map);
+      
+      // Render all markers
+      itinerary.forEach(item=>{
+        const isSegment = Array.isArray(item.coords[0]);
+        // Marker placement is always the final coordinate of the day
+        const markerCoords = isSegment ? item.coords[item.coords.length - 1] : item.coords;
+
+        const iconHtml = `<div style="width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--warm);color:#000;font-weight:700;box-shadow:0 0 5px var(--warm)">${item.icon}</div>`;
+        const el = L.divIcon({className:`custom-marker day-marker-${item.id}`, html:iconHtml, iconSize:[28,28]});
+        
+        const m = L.marker(markerCoords,{icon:el}).addTo(map);
+        
+        const phaseColor = item.phase===1?'#ffb86b':item.phase===2?'#6ad1a9':'#66b2ff';
+        const popupHtml = `<img class='popup-image' src='${item.photo}' alt='${item.title}'/><div style="font-weight:800;margin-bottom:6px; color:${phaseColor}">${item.day}</div><div style='font-weight:700; font-size:16px'>${item.title}</div><div class='muted' style='font-size:13px; margin-top:4px'>${item.notes}</div><div class='meta mt-2'>Distance: ${item.distance} km</div>`;
+        
+        m.bindPopup(popupHtml,{maxWidth:260});
+        markers.set(item.id, m);
+      });
+
+      // Draw the polyline route
+      let routeCoords = [];
+      itinerary.forEach(item => {
+          const coords = item.coords;
+          if (Array.isArray(coords[0])) {
+              coords.forEach(segment => routeCoords.push(segment));
+          } else {
+              routeCoords.push(coords);
+          }
+      });
+      routeCoords = routeCoords.filter((coord, index) => {
+          if (index === 0) return true;
+          const prev = routeCoords[index - 1];
+          return coord[0] !== prev[0] || coord[1] !== prev[1];
+      });
+
+      routeLayer = L.polyline(routeCoords,{color:'var(--accent)',weight:5,opacity:0.7, lineCap:'round'}).addTo(map);
+      
+      // --- DEFAULT VIEW FIX: Fit Full Route ---
+      map.fitBounds(routeLayer.getBounds(),{padding:[50,50]});
+      map.on('moveend', updateMapStatus);
+      updateMapStatus();
+      
+      // Initialize header card to Day 1
+      const firstItem = itinerary[0];
+      const phaseColor = firstItem.phase===1?'#ffb86b':'#6ad1a9';
+      document.getElementById('current-day-icon').innerHTML = firstItem.icon;
+      document.getElementById('current-day-phase').textContent = `PHASE ${firstItem.phase} (${firstItem.phaseTitle})`;
+      document.getElementById('current-day-phase').style.color = phaseColor;
+      document.getElementById('current-day-title').textContent = `${firstItem.day}: ${firstItem.title}`;
+    }
+
+    // --- UI/Data Functions ---
+
+    // Update map status based on view
+    function updateMapStatus() {
+        const statusElement = document.getElementById('map-status');
+        statusElement.textContent = map.getZoom() >= 11 ? 'Detailed View' : 'Full Route View';
+    }
+
+    // Render timeline items
+    function renderTimeline(){
+      const container = document.getElementById('timeline');
+      container.innerHTML = ''; 
+      itinerary.forEach(item=>{
+        const div = document.createElement('div');
+        div.className = `day-item phase-${item.phase} card`;
+        div.setAttribute('tabindex',0);
+        div.dataset.id = item.id; 
+        
+        const phaseColor = item.phase===1?'#ffb86b':item.phase===2?'#6ad1a9':'#66b2ff';
+
+        div.innerHTML = `
+          <div class='dot' aria-hidden='true'>${item.icon}</div>
+          <div style='margin-left:12px'>
+            <div style='display:flex;justify-content:space-between;align-items:center'>
+              <div style='flex-grow:1'>
+                <div style='font-weight:800; color:${phaseColor}'>${item.day}</div>
+                <div style='font-size:16px; margin-top:4px'>${item.title}</div>
+                <div class='muted' style='margin-top:4px; font-size:14px'>${item.notes}</div>
+              </div>
+              <div style='text-align:right'>
+                <div class='meta'>${item.hours} hrs</div>
+                <div style='margin-top:8px'><button class='btn focus-btn' data-id='${item.id}'>Focus on Map</button></div>
+              </div>
+            </div>
+            <div class='meta mt-2'>~${item.distance} km drive</div>
+          </div>`;
+        container.appendChild(div);
+      });
+    }
+    
+    // Animate and highlight marker on map
+    function focusOnDay(id) {
+        if (!map) return;
+        const item = itinerary.find(i => i.id === id);
+        const marker = markers.get(id);
+
+        if (item && marker) {
+            const isSegment = Array.isArray(item.coords[0]);
+            // The coordinate to pan to is the final coordinate of the day's route segment.
+            let panCoords = isSegment ? item.coords[item.coords.length - 1] : item.coords;
+            
+            // CRUCIAL FIX: Ensure coordinates are valid numbers and use explicit LatLng constructor
+            if (panCoords && panCoords.length === 2 && !isNaN(panCoords[0]) && !isNaN(panCoords[1])) {
+                const [lat, lng] = panCoords; // Destructure for clarity
+
+                // 1. Update dynamic header card
+                const phaseColor = item.phase===1?'#ffb86b':'#6ad1a9';
+                document.getElementById('current-day-icon').innerHTML = item.icon;
+                document.getElementById('current-day-phase').textContent = `PHASE ${item.phase} (${item.phaseTitle})`;
+                document.getElementById('current-day-phase').style.color = phaseColor;
+                document.getElementById('current-day-title').textContent = `${item.day}: ${item.title}`;
+                
+                // 2. Pan/zoom map
+                map.flyTo(L.latLng(lat, lng), 13, { duration: 1.2 }); // Explicit L.latLng() call is the key fix
+                marker.openPopup();
+                
+                // 3. Highlight marker with flash animation
+                const iconElement = marker._icon;
+                if (iconElement) {
+                    iconElement.classList.remove('flashing-marker');
+                    void iconElement.offsetWidth; 
+                    iconElement.classList.add('flashing-marker');
+                }
+
+                // 4. Update floating nav highlighting
+                document.querySelectorAll('.day-btn').forEach(btn => btn.classList.remove('bg-teal-700'));
+                const navBtn = document.querySelector(`.day-btn[data-id="${id}"]`);
+                if (navBtn) {
+                    navBtn.classList.add('bg-teal-700');
+                }
+            } else {
+                console.error(`Invalid coordinates found for Day ${id}:`, panCoords);
+            }
+        }
+    }
+
+    // Intersection observer for animated timeline
+    function setupObserver(){
+      const opts = {threshold:0.12};
+      const obs = new IntersectionObserver((entries)=>{
+        entries.forEach(e=>{
+          if(e.isIntersecting){ 
+            e.target.classList.add('in-view'); 
+            // Removed auto-focus to support default view
+          } else {
+             e.target.classList.remove('in-view'); 
+          }
+        });
+      },opts);
+      document.querySelectorAll('.day-item').forEach(el=>obs.observe(el));
+    }
+
+    // Event listeners for interactivity
+    function setupInteractions(){
+      // Event: focus on map for a day (click on button or item)
+      document.getElementById('timeline').addEventListener('click',e=>{
+        const target = e.target.closest('.focus-btn') || e.target.closest('.day-item');
+        if(!target) return;
+        const id = Number(target.dataset.id);
+        focusOnDay(id);
+      });
+
+      // Floating nav
+      const nav = document.getElementById('daysNav');
+      nav.innerHTML = '';
+      itinerary.forEach(it=>{
+        const b = document.createElement('button'); 
+        b.className='day-btn text-white'; 
+        b.title=it.day; 
+        b.innerText=it.icon;
+        b.dataset.id = it.id;
+        b.onclick=()=>focusOnDay(it.id);
+        nav.appendChild(b);
+      });
+
+      // Fit & toggle route
+      document.getElementById('fitBtn').addEventListener('click',()=>{ map.fitBounds(routeLayer.getBounds(),{padding:[60,60]}); });
+      let visible=true;
+      const toggleBtn = document.getElementById('toggleRouteBtn');
+      document.getElementById('toggleRouteBtn').addEventListener('click',()=>{
+        if(visible){ 
+            map.removeLayer(routeLayer); 
+            visible=false; 
+            toggleBtn.textContent = 'Show Route Line';
+        } else { 
+            map.addLayer(routeLayer); 
+            visible=true; 
+            toggleBtn.textContent = 'Hide Route Line';
+        }
+      });
+    }
+
+    // Init all
+    document.addEventListener('DOMContentLoaded',()=>{
+      renderTimeline();
+      setupInteractions();
+      setupObserver(); 
+      
+      // Manually set the header card to reflect Day 1 content on initial load (since map isn't auto-focusing)
+      const firstItem = itinerary[0];
+      const phaseColor = firstItem.phase===1?'#ffb86b':'#6ad1a9';
+      document.getElementById('current-day-icon').innerHTML = firstItem.icon;
+      document.getElementById('current-day-phase').textContent = `PHASE ${firstItem.phase} (${firstItem.phaseTitle})`;
+      document.getElementById('current-day-phase').style.color = phaseColor;
+      document.getElementById('current-day-title').textContent = `${firstItem.day}: ${firstItem.title}`;
+
+    });
+    
+    // Final script execution to ensure Leaflet loads
+    window.onload = initMap;
+  </script>
+</body>
+</html>
