@@ -198,7 +198,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  // Robust Coordinate Data - Updated with correct days and dates
+  // Robust Coordinate Data
   const itinerary = [
     {
       id: 1, day: 'Wednesday', date: 'Dec 24, 2025',
@@ -217,8 +217,8 @@
     {
       id: 2, day: 'Thursday', date: 'Dec 25, 2025',
       title: 'The Shoreline Traverse',
-      hotel: 'Regency Hotel, Ratnagiri',
-      hotel_url: 'https://www.google.com/maps/search/?api=1&query=Hotel+Regency+Ratnagiri',
+      hotel: 'Sangam Regency, Ratnagiri',
+      hotel_url: 'https://www.google.com/maps/search/?api=1&query=Hotel+Sangam+Regency+Ratnagiri',
       coords: [16.9902, 73.3120],
       stats: '175 KM · 5h',
       ferry: { name: 'Dabhol Car Ferry', url: 'https://www.google.com/maps/search/?api=1&query=Dabhol+Ferry+Point' },
@@ -231,8 +231,8 @@
     {
       id: 3, day: 'Friday', date: 'Dec 26, 2025',
       title: 'Ratnagiri Exploration',
-      hotel: 'Regency Hotel, Ratnagiri',
-      hotel_url: 'https://www.google.com/maps/search/?api=1&query=Hotel+Regency+Ratnagiri',
+      hotel: 'Sangam Regency, Ratnagiri',
+      hotel_url: 'https://www.google.com/maps/search/?api=1&query=Hotel+Sangam+Regency+Ratnagiri',
       coords: [17.1495, 73.2721],
       stats: 'Local Radius',
       sights: [
@@ -328,10 +328,7 @@
   }
 
   function initMap() {
-    // Initial map setup
     map = L.map('map', { zoomControl: false }).setView([17.5, 73.5], 7);
-    
-    // Modern High-Contrast Tiles
     L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png').addTo(map);
 
     const validPoints = itinerary.map(d => validateLatLng(d.coords)).filter(p => p !== null);
@@ -357,7 +354,6 @@
       }
     });
 
-    // Layer Controls
     const street = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
     const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
     L.control.layers({ "Street": street, "Satellite": satellite }, null, { position: 'bottomright' }).addTo(map);
@@ -411,18 +407,12 @@
     const pos = validateLatLng(day?.coords);
     if (!pos) return;
 
-    // Update UI
     document.querySelectorAll('.day-card').forEach(c => c.classList.remove('active'));
     const card = document.getElementById(`day-${id}`);
     if (card) card.classList.add('active');
     
-    // Safety check for map dimension before flying
     map.invalidateSize();
-    
-    map.flyTo(pos, 14, { 
-      duration: 1.2,
-      animate: true
-    });
+    map.flyTo(pos, 14, { duration: 1.2, animate: true });
     
     const m = markers.find(marker => marker.dayId === id);
     if (m) m.openPopup();
@@ -437,7 +427,6 @@
   window.onload = () => {
     initMap();
     renderTimeline();
-    // Focus Day 1
     setTimeout(() => {
         if (map) {
             map.invalidateSize();
